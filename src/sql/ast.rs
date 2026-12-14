@@ -2,6 +2,7 @@ use crate::value::{ArithOp, DataType, Value};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq)]
+#[allow(clippy::large_enum_variant)]
 pub enum Stmt {
     CreateTable {
         name: String,

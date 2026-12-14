@@ -137,6 +137,10 @@ impl<'a> Parser<'a> {
             false
         }
     }
+    fn at_bare_alias(&self) -> bool {
+        matches!(self.peek(), Tok::QuotedIdent(_))
+            || matches!(self.peek(), Tok::Word(w) if !RESERVED.contains(&w.to_ascii_lowercase().as_str()))
+    }
     fn is_kw(&self, kw: &str) -> bool {
         matches!(self.peek(), Tok::Word(w) if w.eq_ignore_ascii_case(kw))
     }
@@ -467,11 +471,7 @@ impl<'a> Parser<'a> {
 
     fn table_ref(&mut self) -> Result<TableRef> {
         let name = self.ident()?;
-        let alias = if self.eat_kw("as") {
-            Some(self.ident()?)
-        } else if matches!(self.peek(), Tok::QuotedIdent(_))
-            || matches!(self.peek(), Tok::Word(w) if !RESERVED.contains(&w.to_ascii_lowercase().as_str()))
-        {
+        let alias = if self.eat_kw("as") || self.at_bare_alias() {
             Some(self.ident()?)
         } else {
             None
@@ -501,11 +501,7 @@ impl<'a> Parser<'a> {
                 items.push(SelectItem::QualifiedStar(q));
             } else {
                 let e = self.expr()?;
-                let alias = if self.eat_kw("as") {
-                    Some(self.ident()?)
-                } else if matches!(self.peek(), Tok::QuotedIdent(_))
-                    || matches!(self.peek(), Tok::Word(w) if !RESERVED.contains(&w.to_ascii_lowercase().as_str()))
-                {
+                let alias = if self.eat_kw("as") || self.at_bare_alias() {
                     Some(self.ident()?)
                 } else {
                     None

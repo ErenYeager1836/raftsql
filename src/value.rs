@@ -272,11 +272,7 @@ pub fn like(text: &str, pattern: &str) -> bool {
             None => t.is_empty(),
             Some('%') => (0..=t.len()).any(|i| go(&t[i..], &p[1..])),
             Some('_') => !t.is_empty() && go(&t[1..], &p[1..]),
-            Some(c) => {
-                !t.is_empty()
-                    && t[0].to_ascii_lowercase() == c.to_ascii_lowercase()
-                    && go(&t[1..], &p[1..])
-            }
+            Some(c) => !t.is_empty() && t[0].eq_ignore_ascii_case(c) && go(&t[1..], &p[1..]),
         }
     }
     go(&t, &p)
