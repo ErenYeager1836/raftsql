@@ -124,7 +124,8 @@ const MAX_BATCH: usize = 64;
 
 impl Core {
     fn quorum(&self) -> usize {
-        (self.peers.len() + 1) / 2 + 1
+        let cluster_size = self.peers.len() + 1;
+        cluster_size / 2 + 1
     }
 
     fn term(&self) -> u64 {
