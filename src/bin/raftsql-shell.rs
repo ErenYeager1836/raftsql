@@ -28,7 +28,7 @@ fn print_result(r: &QueryResult) {
                     .collect::<Vec<_>>()
                     .join(" | ")
             };
-            println!("{}", line(&columns.iter().cloned().collect::<Vec<_>>()));
+            println!("{}", line(columns));
             println!(
                 "{}",
                 w.iter()
