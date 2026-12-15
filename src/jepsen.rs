@@ -48,8 +48,21 @@ pub struct Options {
     pub dir: PathBuf,
     pub server_bin: PathBuf,
     pub stale_follower_reads: bool,
+    pub unsafe_skip_read_quorum: bool,
     pub nemesis: bool,
     pub check_budget: u64,
+    /// Override the servers' election timeout range (ms); shorter means more elections.
+    pub election_ms: Option<(u64, u64)>,
+    /// The last `reader_clients` register clients only ever read (they keep reading from
+    /// whichever node they are attached to, even an isolated one).
+    pub reader_clients: usize,
+    /// Only ever isolate the current leader (repeatedly) instead of the mixed fault schedule.
+    pub leader_isolation_only: bool,
+    /// Probability, per operation, that a client drops its connection and attaches to a random node.
+    /// 0 means clients stay on whichever node they found (typically all on the leader).
+    pub reattach_prob: f64,
+    /// Client-side per-request timeout in ms (an expired write becomes an unknown-outcome op).
+    pub op_timeout_ms: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Default)]
@@ -59,12 +72,15 @@ pub struct Report {
     pub nodes: usize,
     pub clients: usize,
     pub stale_follower_reads: bool,
+    pub unsafe_skip_read_quorum: bool,
     pub duration_s: f64,
     pub ops_ok: u64,
     pub ops_failed_definite: u64,
     pub ops_unknown: u64,
     pub history_ops_checked: u64,
     pub faults: BTreeMap<String, u64>,
+    /// Timeline of injected faults (seconds since the run started).
+    pub fault_log: Vec<String>,
     /// "linearizable" | "VIOLATION" | "unknown" | "n/a"
     pub verdict: String,
     pub violation_detail: Option<String>,
@@ -157,6 +173,13 @@ impl Cluster {
         }
         if o.stale_follower_reads {
             cmd.arg("--stale-follower-reads");
+        }
+        if o.unsafe_skip_read_quorum {
+            cmd.arg("--unsafe-skip-read-quorum");
+        }
+        if let Some((a, b)) = o.election_ms {
+            cmd.arg("--election-ms").arg(format!("{a},{b}"));
+            cmd.arg("--heartbeat-ms").arg((a / 5).max(10).to_string());
         }
         let log = std::fs::OpenOptions::new()
             .create(true)
@@ -352,7 +375,7 @@ fn register_op(conn: &mut Conn, key: i64, input: &Input) -> Outcome {
 fn connect_random(cluster: &Cluster, rng: &mut StdRng) -> Option<Conn> {
     let i = rng.gen_range(1..=cluster.opts.nodes);
     let c = Conn::connect(&cluster.client_addr(i), Duration::from_millis(300)).ok()?;
-    c.set_timeout(Duration::from_secs(5));
+    c.set_timeout(Duration::from_millis(cluster.opts.op_timeout_ms));
     Some(c)
 }
 
@@ -385,10 +408,17 @@ fn nemesis(
     stop: Arc<AtomicBool>,
     seed: u64,
     counts: Arc<Mutex<BTreeMap<String, u64>>>,
+    log: Arc<Mutex<Vec<String>>>,
+    t0: Instant,
 ) {
     let mut rng = StdRng::seed_from_u64(seed ^ 0x9e37_79b9);
     let n = cluster.opts.nodes;
-    let bump = |k: &str| *counts.lock().unwrap().entry(k.to_string()).or_default() += 1;
+    let bump = |k: &str| {
+        *counts.lock().unwrap().entry(k.to_string()).or_default() += 1;
+        log.lock()
+            .unwrap()
+            .push(format!("t={:.2}s {k}", t0.elapsed().as_secs_f64()));
+    };
     let sleep_ms = |ms: u64, stop: &AtomicBool| {
         let end = Instant::now() + Duration::from_millis(ms);
         while Instant::now() < end && !stop.load(Ordering::Relaxed) {
@@ -397,6 +427,17 @@ fn nemesis(
     };
     sleep_ms(1000, &stop);
     while !stop.load(Ordering::Relaxed) {
+        if cluster.opts.leader_isolation_only {
+            if let Some(l) = cluster.find_leader() {
+                bump("partition-isolate-leader");
+                let rest: Vec<usize> = (1..=n).filter(|&x| x != l).collect();
+                cluster.partition(&[l], &rest, Mode::Blackhole);
+                sleep_ms(2200, &stop);
+                cluster.heal_network();
+            }
+            sleep_ms(1500, &stop);
+            continue;
+        }
         let victim = {
             // half of the time target the current leader
             let leader = cluster.find_leader();
@@ -501,7 +542,12 @@ fn run_register(cluster: &Arc<Cluster>, rec: &Arc<Recorder>, stop: &Arc<AtomicBo
                     }
                 }
                 let key = rng.gen_range(0..keys);
-                let input = match rng.gen_range(0..10) {
+                let read_only = w
+                    >= cluster
+                        .opts
+                        .clients
+                        .saturating_sub(cluster.opts.reader_clients);
+                let input = match if read_only { 0 } else { rng.gen_range(0..10) } {
                     0..=3 => Input::Read,
                     4..=6 => Input::Write(counter.fetch_add(1, Ordering::SeqCst)),
                     _ => {
@@ -738,6 +784,7 @@ pub fn run(opts: Options) -> std::io::Result<Report> {
         nodes: opts.nodes,
         clients: opts.clients,
         stale_follower_reads: opts.stale_follower_reads,
+        unsafe_skip_read_quorum: opts.unsafe_skip_read_quorum,
         verdict: "n/a".into(),
         ..Default::default()
     };
@@ -781,11 +828,17 @@ pub fn run(opts: Options) -> std::io::Result<Report> {
     });
     let stop = Arc::new(AtomicBool::new(false));
     let counts = Arc::new(Mutex::new(BTreeMap::new()));
+    let fault_log = Arc::new(Mutex::new(Vec::new()));
     let started = Instant::now();
     let nem = if opts.nemesis {
-        let (c, s, k) = (cluster.clone(), stop.clone(), counts.clone());
+        let (c, s, k, fl) = (
+            cluster.clone(),
+            stop.clone(),
+            counts.clone(),
+            fault_log.clone(),
+        );
         let seed = opts.seed;
-        Some(thread::spawn(move || nemesis(c, s, seed, k)))
+        Some(thread::spawn(move || nemesis(c, s, seed, k, fl, started)))
     } else {
         None
     };
@@ -809,6 +862,7 @@ pub fn run(opts: Options) -> std::io::Result<Report> {
     let mut report = std::mem::take(&mut *shared.lock().unwrap());
     report.duration_s = started.elapsed().as_secs_f64();
     report.faults = counts.lock().unwrap().clone();
+    report.fault_log = fault_log.lock().unwrap().clone();
     cluster.heal_network();
     let stable = wait_for_leader(&cluster, 20);
 
@@ -853,6 +907,15 @@ pub fn run(opts: Options) -> std::io::Result<Report> {
                     .join("\n"),
             );
             let t = Instant::now();
+            // A history with (almost) no completed operations proves nothing; refuse to call it clean.
+            let completed = history.iter().filter(|o| o.ret.is_some()).count();
+            if completed < 50 {
+                report.verdict =
+                    format!("NO PROGRESS ({completed} completed ops; result is vacuous)");
+                report.check_seconds = 0.0;
+                cluster.shutdown();
+                return Ok(report);
+            }
             match lincheck::check(&history, 0, opts.check_budget) {
                 Verdict::Linearizable => report.verdict = "linearizable".into(),
                 Verdict::Violation { key, detail } => {
@@ -900,7 +963,8 @@ pub fn run(opts: Options) -> std::io::Result<Report> {
                 }
                 report.replicas_converged = Some(converged);
             }
-            let ok = report.invariant_violations.is_empty()
+            let ok = report.transfers_committed > 0
+                && report.invariant_violations.is_empty()
                 && report.final_total == Some(ACCOUNTS * START_BALANCE)
                 && report.replicas_converged == Some(true);
             report.verdict = if ok {

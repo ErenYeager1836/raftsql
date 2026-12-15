@@ -2,7 +2,7 @@
 //!
 //!   raftsql-jepsen register|bank [--nodes 3] [--seed 1] [--duration 20] [--clients 6] [--keys 4]
 //!                    [--base-port 24000] [--dir ./jepsen-out/run] [--server-bin target/debug/raftsql-server]
-//!                    [--no-nemesis] [--stale-follower-reads] [--budget 50000000]
+//!                    [--no-nemesis] [--reader-clients N] [--leader-isolation-only] [--reattach P] [--op-timeout-ms N] [--election-ms MIN,MAX] [--stale-follower-reads] [--budget 50000000]
 //!   raftsql-jepsen check HISTORY.jsonl      re-check a recorded register history
 
 use raftsql::jepsen::{run, Options, Workload};
@@ -47,8 +47,14 @@ fn main() {
         dir: PathBuf::from("./jepsen-out/run"),
         server_bin: PathBuf::from("target/debug/raftsql-server"),
         stale_follower_reads: false,
+        unsafe_skip_read_quorum: false,
         nemesis: true,
         check_budget: 50_000_000,
+        election_ms: None,
+        reader_clients: 0,
+        leader_isolation_only: false,
+        reattach_prob: 0.0,
+        op_timeout_ms: 5000,
     };
     let mut i = 1;
     while i < args.len() {
@@ -67,8 +73,18 @@ fn main() {
             "--dir" => o.dir = PathBuf::from(val()),
             "--server-bin" => o.server_bin = PathBuf::from(val()),
             "--budget" => o.check_budget = val().parse().unwrap(),
+            "--election-ms" => {
+                let v = val();
+                let (a, b) = v.split_once(',').expect("MIN,MAX");
+                o.election_ms = Some((a.parse().unwrap(), b.parse().unwrap()));
+            }
+            "--reader-clients" => o.reader_clients = val().parse().unwrap(),
+            "--leader-isolation-only" => o.leader_isolation_only = true,
+            "--reattach" => o.reattach_prob = val().parse().unwrap(),
+            "--op-timeout-ms" => o.op_timeout_ms = val().parse().unwrap(),
             "--no-nemesis" => o.nemesis = false,
             "--stale-follower-reads" => o.stale_follower_reads = true,
+            "--unsafe-skip-read-quorum" => o.unsafe_skip_read_quorum = true,
             other => {
                 eprintln!("unknown flag {other}");
                 std::process::exit(2)
@@ -78,6 +94,8 @@ fn main() {
     }
     let report = run(o).expect("run");
     println!("{}", serde_json::to_string_pretty(&report).unwrap());
-    let bad = report.verdict == "VIOLATION" || report.verdict == "INVARIANT VIOLATED";
+    let bad = report.verdict == "VIOLATION"
+        || report.verdict == "INVARIANT VIOLATED"
+        || report.verdict.starts_with("NO PROGRESS");
     std::process::exit(if bad { 1 } else { 0 });
 }

@@ -18,8 +18,14 @@ fn opts(workload: Workload, seed: u64, secs: u64, base_port: u16, name: &str) ->
         dir,
         server_bin: PathBuf::from(env!("CARGO_BIN_EXE_raftsql-server")),
         stale_follower_reads: false,
+        unsafe_skip_read_quorum: false,
         nemesis: true,
         check_budget: 50_000_000,
+        election_ms: None,
+        reader_clients: 0,
+        leader_isolation_only: false,
+        reattach_prob: 0.0,
+        op_timeout_ms: 5000,
     }
 }
 

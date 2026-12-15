@@ -46,6 +46,9 @@ pub struct Config {
     /// DELIBERATELY BROKEN mode used to validate the verification pipeline:
     /// serve reads from local applied state with no leadership check.
     pub stale_follower_reads: bool,
+    /// DELIBERATELY BROKEN mode #2: a leader serves reads without the ReadIndex
+    /// quorum confirmation, so a deposed/partitioned leader can return stale data.
+    pub unsafe_skip_read_quorum: bool,
     pub request_timeout_ms: u64,
 }
 
@@ -61,6 +64,7 @@ impl Config {
             heartbeat_ms: 60,
             fsync: true,
             stale_follower_reads: false,
+            unsafe_skip_read_quorum: false,
             request_timeout_ms: 3000,
         }
     }
@@ -796,6 +800,9 @@ impl RaftNode {
         self.inner.cv.notify_all();
         loop {
             check!();
+            if cfg.unsafe_skip_read_quorum {
+                break; // BROKEN: trust local belief of leadership
+            }
             let acks = 1 + g
                 .peers
                 .iter()

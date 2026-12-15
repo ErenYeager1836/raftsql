@@ -15,7 +15,7 @@ fn usage() -> ! {
     eprintln!(
         "usage: raftsql-server --id N --data-dir DIR --raft-listen ADDR --client-listen ADDR \\
          [--peer ID=RAFT_DIAL_ADDR@CLIENT_ADDR]... [--storage lsm|mem] [--no-fsync] \\
-         [--stale-follower-reads (DELIBERATELY BROKEN)] [--election-ms MIN,MAX] [--heartbeat-ms N]"
+         [--stale-follower-reads | --unsafe-skip-read-quorum (DELIBERATELY BROKEN)] [--election-ms MIN,MAX] [--heartbeat-ms N]"
     );
     std::process::exit(2)
 }
@@ -30,6 +30,7 @@ fn main() {
     let mut storage = "lsm".to_string();
     let mut fsync = true;
     let mut stale = false;
+    let mut skip_quorum = false;
     let mut election = (300u64, 600u64);
     let mut heartbeat = 60u64;
     let mut i = 0;
@@ -56,6 +57,7 @@ fn main() {
             "--storage" => storage = next(&mut i),
             "--no-fsync" => fsync = false,
             "--stale-follower-reads" => stale = true,
+            "--unsafe-skip-read-quorum" => skip_quorum = true,
             "--election-ms" => {
                 let s = next(&mut i);
                 let (a, b) = s.split_once(',').unwrap_or_else(|| usage());
@@ -84,6 +86,7 @@ fn main() {
     cfg.peers = peers;
     cfg.fsync = fsync;
     cfg.stale_follower_reads = stale;
+    cfg.unsafe_skip_read_quorum = skip_quorum;
     cfg.election_timeout_ms = election;
     cfg.heartbeat_ms = heartbeat;
     let node = RaftNode::start(cfg, mvcc.clone()).unwrap_or_else(|e| {
