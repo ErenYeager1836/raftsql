@@ -1,0 +1,16 @@
+{"statements": 25092, "selects": 8951, "dml": 15187, "ddl": 480, "mismatches": 0, "both_error": 4482, "mutated": 474, "mut_both_error": 425, "mut_sqlite_ok_mine_err": 5, "mut_sqlite_err_mine_ok": 0, "mut_both_ok_mismatch": 0, "scenarios": 192, "rows_compared": 144056, "select_both_error": 192, "select_errors": {"incomplete input": 140, "2nd GROUP BY term out of range - should ": 18, "aggregate functions are not allowed in t": 4, "1st GROUP BY term out of range - should ": 30}}
+
+[info] SQLite accepts, raftsql rejects: SELECT id, c0, (COUNT(*) + 3), MIN(UPPER('')) FROM t2 GROUP BY c0 ORDER BY 1 DESC, 2, 3 DESC, 4
+   -> error: a column in the SELECT list, HAVING or ORDER BY must appear in GROUP BY or inside an aggregate
+
+[info] SQLite accepts, raftsql rejects: SELECT 'ab', MAX(COALESCE((t1.c0 / t2.c2), (2.0 / -0.75))) FROM t2 AS t0 JOIN t2 AS t1 ON t0.c1 = t1.id JOIN t1 AS t2 ON t1.id = t2.id WHERE 1 GROUP BY 'ab' HAVING MAX(t0.c1) IS NOT NULL ORDER BY 1 DESC, 2 DESC LIMIT 3
+   -> error: expected a boolean expression, found INTEGER
+
+[info] SQLite accepts, raftsql rejects: SELECT COUNT(*), COUNT(('b' NOT LIKE 'H%')) FROM t2 WHERE ('' IS NOT NOT NULL)
+   -> error: unsupported SQL: IS only supports [NOT] NULL
+
+[info] SQLite accepts, raftsql rejects: SELECT ((NULL * -2.5) - ABS(-2.5)), LOWER(('abc' || 'é')), '日本' '日本'
+   -> error: expected end of statement (';'), found string literal
+
+[info] SQLite accepts, raftsql rejects: SELECT id, 3.25, NULL, false false FROM t0 ORDER BY 1 DESC, 2, 3 DESC, 4 LIMIT 3
+   -> error: expected end of statement (';'), found 'false'

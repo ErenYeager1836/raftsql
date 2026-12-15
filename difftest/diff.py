@@ -52,11 +52,15 @@ def type_sql(ty):
 
 def gen_table(rng, name):
     n = rng.randint(2, 4)
-    cols = [Col("id", "int", True, True)]
+    cols = [Col("id", "text" if rng.random() < 0.2 else "int", True, True)]
     for i in range(n):
         ty = rng.choice(["int", "int", "real", "text", "text", "bool"])
         cols.append(Col(f"c{i}", ty, rng.random() < 0.25))
     return Table(name, cols)
+
+
+def pk_lit(c, n):
+    return q(f"k{n}") if c.ty == "text" else str(n)
 
 
 def create_sql(t):
@@ -213,6 +217,34 @@ def total_order(n, rng):
     return " ORDER BY " + ", ".join(f"{i + 1}{rng.choice(['', ' DESC'])}" for i in range(n))
 
 
+def split_top(s):
+    """split on top-level commas"""
+    out, depth, cur, inq = [], 0, "", False
+    for ch in s:
+        if ch == "'":
+            inq = not inq
+        if not inq:
+            if ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+            elif ch == "," and depth == 0:
+                out.append(cur)
+                cur = ""
+                continue
+        cur += ch
+    out.append(cur)
+    return out
+
+
+def alias_items(items):
+    return ", ".join(f"{e} AS a{i}" for i, e in enumerate(items))
+
+
+def alias_order(n, rng):
+    return " ORDER BY " + ", ".join(f"a{i}{rng.choice(['', ' DESC'])}" for i in range(n))
+
+
 def gen_select(rng, tabs):
     from_sql, chosen = gen_from(rng, tabs)
     cols = sel_cols(chosen)
@@ -225,13 +257,24 @@ def gen_select(rng, tabs):
         return f"SELECT {', '.join(e)}", False
     if kind == "flat":
         return f"SELECT id FROM {tabs[0].name} WHERE {gen_flat(rng, [(c.name, c.ty) for c in tabs[0].cols])} ORDER BY 1", True
+    if kind == "plain" and rng.random() < 0.15:
+        t0 = chosen[0][1]
+        star = rng.choice(["*", f"{chosen[0][0]}.*"])
+        ncols = sum(len(t.cols) for _, t in chosen) if star == "*" else len(t0.cols)
+        return f"SELECT {star} FROM {from_sql}{where}{total_order(ncols, rng)}", True
+    if kind == "plain" and len(chosen) == 1 and rng.random() < 0.2:
+        t0 = chosen[0][1]
+        return f"SELECT * FROM {t0.name} WHERE id = {pk_lit(t0.cols[0], rng.randint(1, 45))}", False
     if kind == "plain":
         n = rng.randint(1, 4)
         items = ", ".join(gen_expr(rng, rng.choice(["int", "real", "text", "bool"]), cols, 1) if rng.random() < 0.8 else rng.choice(cols)[0] for _ in range(n))
         ordered = rng.random() < 0.5
+        use_alias = ordered and rng.random() < 0.3
+        if use_alias:
+            items = alias_items([x.strip() for x in split_top(items)])
         s = f"SELECT {items} FROM {from_sql}{where}"
         if ordered:
-            s += total_order(n, rng)
+            s += alias_order(n, rng) if use_alias else total_order(n, rng)
             if rng.random() < 0.5:
                 s += f" LIMIT {rng.randint(0, 8)}"
                 if rng.random() < 0.5:
@@ -272,7 +315,8 @@ def gen_select(rng, tabs):
     for _ in range(rng.randint(1, 2)):
         gk.append(rng.choice(cols)[0] if rng.random() < 0.7 else gen_expr(rng, rng.choice(["int", "text"]), cols, 2))
     items = list(gk) + [agg_item() for _ in range(rng.randint(1, 2))]
-    s = f"SELECT {', '.join(items)} FROM {from_sql}{where} GROUP BY {', '.join(gk)}"
+    gb = ", ".join(str(i + 1) for i in range(len(gk))) if rng.random() < 0.25 else ", ".join(gk)
+    s = f"SELECT {', '.join(items)} FROM {from_sql}{where} GROUP BY {gb}"
     if rng.random() < 0.4:
         s += f" HAVING {rng.choice(['COUNT(*) > 1', 'COUNT(*) >= 2', 'MAX(' + rng.choice(cols)[0] + ') IS NOT NULL', 'SUM(' + gen_expr(rng, 'int', cols, 2) + ') > 0', 'NOT (COUNT(*) = 1)'])}"
     ordered = rng.random() < 0.6
@@ -294,7 +338,7 @@ def gen_dml(rng, tabs, state):
             vals = []
             for c in ncols:
                 if c.pk:
-                    vals.append(str(rng.randint(1, state["maxid"] + 5)))
+                    vals.append(pk_lit(c, rng.randint(1, state["maxid"] + 5)))
                 else:
                     vals.append(lit(rng, c.ty, nullable=not c.notnull or rng.random() < 0.05))
             rows.append("(" + ", ".join(vals) + ")")
@@ -308,7 +352,7 @@ def gen_dml(rng, tabs, state):
             sets.append(f"{c.name} = {gen_expr(rng, c.ty, cols, 1)}")
         w = f" WHERE {gen_expr(rng, 'bool', cols, 1)}" if rng.random() < 0.8 else ""
         return f"UPDATE {t.name} SET {', '.join(sets)}{w}"
-    w = f" WHERE {gen_expr(rng, 'bool', cols, 1)}" if rng.random() < 0.9 else " WHERE id = " + str(rng.randint(1, state['maxid']))
+    w = f" WHERE {gen_expr(rng, 'bool', cols, 1)}" if rng.random() < 0.9 else " WHERE id = " + pk_lit(t.cols[0], rng.randint(1, state['maxid']))
     return f"DELETE FROM {t.name}{w}"
 
 
@@ -449,7 +493,7 @@ def main():
             for _ in range(rng.randint(15, 40)):
                 vals = []
                 for c in t.cols:
-                    vals.append(str(rng.randint(1, state["maxid"])) if c.pk else lit(rng, c.ty, nullable=not c.notnull))
+                    vals.append(pk_lit(c, rng.randint(1, state["maxid"])) if c.pk else lit(rng, c.ty, nullable=not c.notnull))
                 stmts.append((f"INSERT INTO {t.name} VALUES ({', '.join(vals)})", "dml", False))
         for _ in range(a.per_scenario):
             if rng.random() < 0.18:

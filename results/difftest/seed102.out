@@ -1,0 +1,16 @@
+{"statements": 25085, "selects": 8951, "dml": 15209, "ddl": 475, "mismatches": 0, "both_error": 4581, "mutated": 450, "mut_both_error": 397, "mut_sqlite_ok_mine_err": 5, "mut_sqlite_err_mine_ok": 0, "mut_both_ok_mismatch": 0, "scenarios": 190, "rows_compared": 151525, "select_both_error": 183, "select_errors": {"incomplete input": 133, "2nd GROUP BY term out of range - should ": 16, "aggregate functions are not allowed in t": 6, "1st GROUP BY term out of range - should ": 28}}
+
+[info] SQLite accepts, raftsql rejects: SELECT t2.c1, AVG((1.5 - LENGTH(t1.c0))) FROM t0 AS t0 INNER JOIN t0 AS t1 ON - ((0.0 -1.0) IS NOT NULL) JOIN t0 AS t2 ON t0.id = t2.c1 WHERE ((-0.75 * 2.0) <= (0.5 + -0.75)) GROUP BY t2.c1
+   -> error: cannot negate BOOLEAN
+
+[info] SQLite accepts, raftsql rejects: SELECT (COUNT(*) - 1) FROM t0 AS t0 INNER JOIN t0 AS t1 ON t0.id != t1.c1 INNER INNER JOIN t1 AS t2 ON ('ab' LIKE '%%') WHERE (t2.c1 != (false != true))
+   -> error: expected JOIN, found 'INNER'
+
+[info] SQLite accepts, raftsql rejects: SELECT c0, c3, 8, ('b' || LOWER('abc')) FROM t0 WHERE ('a' BETWEEN NOT '' AND LOWER('abc'))
+   -> error: expected a boolean expression, found TEXT
+
+[info] SQLite accepts, raftsql rejects: SELECT MIN(ABS((-4 / -1.0))), COUNT(*), COALESCE(MIN(LENGTH('ab')), 0) FROM t1 AS INNER JOIN t1 AS t1 ON (true AND (NULL IN (1.5, NULL, 0.0))) WHERE false
+   -> error: 'INNER' is a reserved word and cannot be used as a name here
+
+[info] SQLite accepts, raftsql rejects: SELECT c1, MIN(ABS(ABS(1.5))), COUNT(*) FROM t1 WHERE (0.5 BETWEEN NULL AND ABS(-0.75)) GROUP BY NULL HAVING MAX(id) IS NOT NULL
+   -> error: a column in the SELECT list, HAVING or ORDER BY must appear in GROUP BY or inside an aggregate

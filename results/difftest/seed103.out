@@ -1,0 +1,29 @@
+{"statements": 25049, "selects": 9016, "dml": 15077, "ddl": 472, "mismatches": 0, "both_error": 4388, "mutated": 484, "mut_both_error": 432, "mut_sqlite_ok_mine_err": 7, "mut_sqlite_err_mine_ok": 0, "mut_both_ok_mismatch": 1, "scenarios": 194, "rows_compared": 103024, "select_both_error": 156, "select_errors": {"incomplete input": 109, "1st GROUP BY term out of range - should ": 28, "aggregate functions are not allowed in t": 6, "2nd GROUP BY term out of range - should ": 13}}
+
+--- scenario 63: MUTATED: both accept but results differ
+SELECT LOWER(COALESCE(c1, 'b')), (ABS(c2) >= -9) FROM t1 WHERE true ORDER BY 2 LIMIT 8 OFFSET 0
+  sqlite    {"ok": true, "kind": "rows", "rows": [["abc", 1], ["b", 1], ["\u65e5\u672c", 1], ["b", 1], ["\u65e5\u672c", 1], ["ab", 1], ["x_y", 1], ["\u00e9", 1]]}
+  mem-hash  {"columns": ["lower", "?column?"], "kind": "rows", "ok": true, "rows": [["b", true], ["b", true], ["hello", true], ["b", true], ["x_y", true], ["abc", true], ["\u65e5\u672c", true], ["x_y", true]]}
+  mem-nl    {"columns": ["lower", "?column?"], "kind": "rows", "ok": true, "rows": [["b", true], ["b", true], ["hello", true], ["b", true], ["x_y", true], ["abc", true], ["\u65e5\u672c", true], ["x_y", true]]}
+  lsm       {"columns": ["lower", "?column?"], "kind": "rows", "ok": true, "rows": [["b", true], ["b", true], ["hello", true], ["b", true], ["x_y", true], ["abc", true], ["\u65e5\u672c", true], ["x_y", true]]}
+
+[info] SQLite accepts, raftsql rejects: SELECT c2, LOWER(id) FROM t0 ORDER BY 1 AND 2 DESC
+   -> error: expected a boolean expression, found INTEGER
+
+[info] SQLite accepts, raftsql rejects: SELECT DISTINCT (NULL / t0.c2) FROM t1 AS t0 INNER JOIN t0 AS t1 ON t0.c2 = t1.c2 AND (t0.c0 != t1.c2) INNER JOIN t1 AS t2 ON t0.c2 != t2.c0 WHERE 1
+   -> error: expected a boolean expression, found INTEGER
+
+[info] SQLite accepts, raftsql rejects: SELECT COALESCE(UPPER(t0.c1), t0.c1) FROM t0 AS t0 JOIN t1 AS t1 ON t0.id <= t1.id WHERE 'x'
+   -> error: expected a boolean expression, found TEXT
+
+[info] SQLite accepts, raftsql rejects: SELECT t2.c1, t1.c1, COALESCE(MAX(LENGTH(t2.c2)), 0) FROM t0 AS t0 INNER JOIN t1 AS t1 ON t0.c2 = t1.c0 AND (t1.c2 LIKE 'a_c') INNER JOIN t2 AS t2 ON (NOT (t1.c1 NOT NULL)) WHERE t2.c1 GROUP BY t2.c1, t1.c1 HAVING MAX(t0.c2) IS NOT NULL ORDER BY 1, 2 DESC, 3 DESC
+   -> error: expected ')', found 'NOT'
+
+[info] SQLite accepts, raftsql rejects: SELECT ((10.0 / 2.0) AND COALESCE(-1.0, -2.5))
+   -> error: expected a boolean expression, found REAL
+
+[info] SQLite accepts, raftsql rejects: SELECT c2, (COUNT(*) + 1), COUNT(c2) FROM t0 true GROUP BY 1
+   -> error: expected end of statement (';'), found 'true'
+
+[info] SQLite accepts, raftsql rejects: SELECT NULL, t2.c0, t2.c1 FROM t1 AS t0 JOIN t1 AS t1 ON false INNER INNER JOIN t1 AS t2 ON (6 IN ((-t0.id), NULL, t1.id))
+   -> error: expected JOIN, found 'INNER'

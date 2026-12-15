@@ -25,10 +25,8 @@ jobs:
           key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
-      - run: cargo test
+      - run: cargo test   # includes lincheck self-validation and the seeded fault-injection smoke tests (tests/jepsen_smoke.rs, tests/cluster.rs)
       - name: SQLite differential test (small deterministic run)
         run: |
           cargo build --bin raftsql-sql
           python3 difftest/diff.py --seed 1 --queries 300 --bin target/debug/raftsql-sql
-      - name: Linearizability smoke test (small deterministic run)
-        run: cargo test --test jepsen_smoke -- --nocapture

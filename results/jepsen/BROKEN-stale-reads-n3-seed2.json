@@ -1,0 +1,22 @@
+{
+  "workload": "register",
+  "seed": 2,
+  "nodes": 3,
+  "clients": 8,
+  "stale_follower_reads": true,
+  "duration_s": 15.017879765,
+  "ops_ok": 9385,
+  "ops_failed_definite": 58,
+  "ops_unknown": 0,
+  "history_ops_checked": 9389,
+  "faults": {},
+  "verdict": "VIOLATION",
+  "violation_detail": "key 0: no linearization: after placing 41 of 2405 operations (register = 1089) none of these pending operations can be next: [client 5 Read -> Read(1086) [43526075..44139943]]",
+  "check_seconds": 0.006059651,
+  "transfers_committed": 0,
+  "transfers_conflicted": 0,
+  "audits": 0,
+  "invariant_violations": [],
+  "final_total": null,
+  "replicas_converged": null
+}

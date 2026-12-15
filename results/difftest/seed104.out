@@ -1,0 +1,22 @@
+{"statements": 25055, "selects": 9079, "dml": 15012, "ddl": 474, "mismatches": 0, "both_error": 4459, "mutated": 490, "mut_both_error": 422, "mut_sqlite_ok_mine_err": 7, "mut_sqlite_err_mine_ok": 0, "mut_both_ok_mismatch": 0, "scenarios": 193, "rows_compared": 133168, "select_both_error": 191, "select_errors": {"aggregate functions are not allowed in t": 5, "incomplete input": 137, "1st GROUP BY term out of range - should ": 34, "2nd GROUP BY term out of range - should ": 15}}
+
+[info] SQLite accepts, raftsql rejects: SELECT c2, id, MAX(LOWER('日本')), SUM(8) FROM t1 GROUP BY c2, 'x' HAVING SUM(NULL) > 0 ORDER BY 1, 2 DESC, 3 DESC, 4 LIMIT 1
+   -> error: a column in the SELECT list, HAVING or ORDER BY must appear in GROUP BY or inside an aggregate
+
+[info] SQLite accepts, raftsql rejects: SELECT * FROM t1 WHERE id = 'x'
+   -> error: cannot compare INTEGER with TEXT
+
+[info] SQLite accepts, raftsql rejects: SELECT (AVG(t1.id) + 1), COUNT(*) FROM t1 AS t0 INNER JOIN t0 AS t1 ON t0.id = 'x' AND (t1.c3 OR false) WHERE true
+   -> error: cannot compare INTEGER with TEXT
+
+[info] SQLite accepts, raftsql rejects: SELECT c0, id, (MAX(c1) + 1) FROM t1 false GROUP BY c0, id HAVING COUNT(*) >= 2 ORDER BY 1 DESC, 2 DESC, 3
+   -> error: expected end of statement (';'), found 'false'
+
+[info] SQLite accepts, raftsql rejects: SELECT id FROM t0 WHERE id * id = NULL % id % 9 OR NOT id % id * 7 * 'x' > id % id / id * id ORDER BY 1
+   -> error: arithmetic on INTEGER and TEXT
+
+[info] SQLite accepts, raftsql rejects: SELECT (('zz' || '100%') LIKE ''), 'x' false
+   -> error: expected end of statement (';'), found 'false'
+
+[info] SQLite accepts, raftsql rejects: SELECT c0, c2, COUNT(*) FROM t1 GROUP BY c2 HAVING SUM(c0) > 0
+   -> error: a column in the SELECT list, HAVING or ORDER BY must appear in GROUP BY or inside an aggregate

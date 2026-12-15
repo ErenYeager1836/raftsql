@@ -1,0 +1,29 @@
+{
+  "workload": "register",
+  "seed": 3,
+  "nodes": 5,
+  "clients": 8,
+  "stale_follower_reads": false,
+  "duration_s": 60.0492572,
+  "ops_ok": 14469,
+  "ops_failed_definite": 2169,
+  "ops_unknown": 20,
+  "history_ops_checked": 14490,
+  "faults": {
+    "kill-9": 5,
+    "network-delay": 5,
+    "one-way-partition": 2,
+    "partition-halves": 2,
+    "partition-isolate-node": 3,
+    "sigstop": 6
+  },
+  "verdict": "linearizable",
+  "violation_detail": null,
+  "check_seconds": 0.311075005,
+  "transfers_committed": 0,
+  "transfers_conflicted": 0,
+  "audits": 0,
+  "invariant_violations": [],
+  "final_total": null,
+  "replicas_converged": null
+}

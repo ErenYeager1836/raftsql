@@ -1,0 +1,28 @@
+{
+  "workload": "register",
+  "seed": 4,
+  "nodes": 3,
+  "clients": 8,
+  "stale_follower_reads": true,
+  "duration_s": 30.038092252,
+  "ops_ok": 11526,
+  "ops_failed_definite": 1257,
+  "ops_unknown": 45,
+  "history_ops_checked": 11575,
+  "faults": {
+    "network-delay": 2,
+    "one-way-partition": 3,
+    "partition-halves": 2,
+    "partition-isolate-node": 3,
+    "sigstop": 2
+  },
+  "verdict": "VIOLATION",
+  "violation_detail": "key 0: no linearization: after placing 84 of 2915 operations (register = 1236) none of these pending operations can be next: [client 2 Read -> Read(1221) [86555643..86892910]]",
+  "check_seconds": 0.015407711,
+  "transfers_committed": 0,
+  "transfers_conflicted": 0,
+  "audits": 0,
+  "invariant_violations": [],
+  "final_total": null,
+  "replicas_converged": null
+}

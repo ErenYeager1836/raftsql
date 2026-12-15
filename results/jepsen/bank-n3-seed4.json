@@ -1,0 +1,28 @@
+{
+  "workload": "bank",
+  "seed": 4,
+  "nodes": 3,
+  "clients": 8,
+  "stale_follower_reads": false,
+  "duration_s": 45.072895599,
+  "ops_ok": 0,
+  "ops_failed_definite": 0,
+  "ops_unknown": 0,
+  "history_ops_checked": 0,
+  "faults": {
+    "network-delay": 4,
+    "one-way-partition": 3,
+    "partition-halves": 3,
+    "partition-isolate-node": 5,
+    "sigstop": 2
+  },
+  "verdict": "invariant held",
+  "violation_detail": null,
+  "check_seconds": 0.0,
+  "transfers_committed": 2488,
+  "transfers_conflicted": 4376,
+  "audits": 1441,
+  "invariant_violations": [],
+  "final_total": 500,
+  "replicas_converged": true
+}
