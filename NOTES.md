@@ -10,12 +10,13 @@
   restart recovery, check-quorum, ReadIndex. Server (JSON lines), `raftsql-server`, `raftsql-shell`, scripts/cluster.sh.
   Manual smoke test: 3 nodes, kill -9 leader, re-election, restart, data intact.
 
-## Next (in order)
-1. src/lincheck.rs (Wing-Gong-Lowe) + self-validation tests (known-bad histories rejected)
-2. src/proxy.rs fault-injecting TCP proxy
-3. raftsql-jepsen runner: nemesis (kill -9, SIGSTOP/CONT, partitions), register/CAS workload, bank workload
-4. broken-variant run (--stale-follower-reads) must be caught
-5. CI smoke test tests/jepsen_smoke.rs; campaign runs; README with real numbers (no @@/TODO/TBD)
+## Also done
+- src/lincheck.rs (WGL) + tests/lincheck.rs self-validation (7 known-bad histories rejected; agrees with brute force on 4000 random histories).
+- src/proxy.rs, src/jepsen.rs (cluster, nemesis, register + bank workloads), bin raftsql-jepsen, tests/jepsen_smoke.rs (CI).
+- Broken variant (--stale-follower-reads) caught by pipeline (VIOLATION).
 
-## Layout
-src/sql/* SQL; src/mvcc.rs; src/storage.rs; src/raft/*; src/server.rs; src/bin/*; difftest/diff.py
+## Next
+1. Push, then long campaigns (register 3 and 5 nodes, bank; many seeds) -> record in docs/RESULTS.md-style numbers for README
+2. Differential campaign at scale (several seeds) with exact commands
+3. README (prior art, grammar, architecture, results, limits). No @@/TODO/TBD.
+4. Final grep for AI-attribution strings.

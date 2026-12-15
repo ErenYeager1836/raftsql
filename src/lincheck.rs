@@ -18,16 +18,17 @@
 //! the caller (they had no effect). Unknown reads carry no information and
 //! are dropped.
 
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Input {
     Read,
     Write(i64),
     Cas { old: i64, new: i64 },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Output {
     Read(i64),
     Write,
@@ -36,7 +37,7 @@ pub enum Output {
     Unknown,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Op {
     pub client: usize,
     pub key: i64,
@@ -217,7 +218,6 @@ fn check_key(ops: &[&Op], init: i64, max_steps: u64) -> Result<bool, Option<Stri
                     }
                     e = nodes[e].next;
                 }
-                frontier.push(nodes[entry].op);
                 stuck_at = Some((stack.len(), state, frontier));
             }
             let Some((call, prev_state)) = stack.pop() else {

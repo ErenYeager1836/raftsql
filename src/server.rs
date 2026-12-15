@@ -17,6 +17,8 @@ pub enum Request {
     /// One or more `;`-separated statements.
     Sql(String),
     Status,
+    /// CRC of every live key/value visible at the given version (replica-convergence check).
+    Digest(u64),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -36,6 +38,7 @@ pub enum Response {
     Results(Vec<QueryResult>),
     Error(Error),
     Status(StatusInfo),
+    Digest { applied: u64, crc: u32, keys: u64 },
 }
 
 pub fn serve_clients(listener: TcpListener, mgr: Arc<dyn TxnManager>, node: Option<RaftNode>) {
@@ -66,9 +69,13 @@ fn status_info(node: &RaftNode) -> StatusInfo {
     }
 }
 
+fn session_mvcc(mgr: &Arc<dyn TxnManager>) -> Arc<crate::mvcc::Mvcc> {
+    mgr.mvcc().clone()
+}
+
 fn handle_conn(stream: TcpStream, mgr: Arc<dyn TxnManager>, node: Option<RaftNode>) {
     let _ = stream.set_nodelay(true);
-    let mut session = Session::new(mgr);
+    let mut session = Session::new(mgr.clone());
     let Ok(read_half) = stream.try_clone() else {
         return;
     };
@@ -87,6 +94,32 @@ fn handle_conn(stream: TcpStream, mgr: Arc<dyn TxnManager>, node: Option<RaftNod
                 Some(n) => Response::Status(status_info(n)),
                 None => Response::Error(Error::Unsupported("status needs a cluster node".into())),
             },
+            Ok(Request::Digest(v)) => {
+                let m = session_mvcc(&mgr);
+                match m.applied() {
+                    Ok(a) if a >= v => match m.scan_at(b"", None, v) {
+                        Ok(kvs) => {
+                            let mut h = crc32fast::Hasher::new();
+                            for (k, val) in &kvs {
+                                h.update(&(k.len() as u32).to_le_bytes());
+                                h.update(k);
+                                h.update(&(val.len() as u32).to_le_bytes());
+                                h.update(val);
+                            }
+                            Response::Digest {
+                                applied: a,
+                                crc: h.finalize(),
+                                keys: kvs.len() as u64,
+                            }
+                        }
+                        Err(e) => Response::Error(e),
+                    },
+                    Ok(a) => {
+                        Response::Error(Error::Semantic(format!("applied {a} < requested {v}")))
+                    }
+                    Err(e) => Response::Error(e),
+                }
+            }
             Ok(Request::Sql(sql)) => match session.execute(&sql) {
                 Ok(r) => Response::Results(r),
                 Err(e) => Response::Error(e),
@@ -232,7 +265,7 @@ impl Client {
                     }
                     return Err(e);
                 }
-                Ok(Response::Status(_)) => return Err(Error::Internal("unexpected status".into())),
+                Ok(_) => return Err(Error::Internal("unexpected response".into())),
             }
         }
         Err(Error::Io("could not find a leader".into()))
