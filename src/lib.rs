@@ -3,6 +3,8 @@
 
 pub mod error;
 pub mod mvcc;
+pub mod raft;
+pub mod server;
 pub mod sql;
 pub mod storage;
 pub mod value;
