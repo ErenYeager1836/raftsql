@@ -1,0 +1,37 @@
+{
+  "workload": "register",
+  "seed": 55,
+  "nodes": 3,
+  "clients": 8,
+  "stale_follower_reads": false,
+  "unsafe_skip_read_quorum": false,
+  "duration_s": 40.013417392,
+  "ops_ok": 31126,
+  "ops_failed_definite": 3542,
+  "ops_unknown": 50,
+  "history_ops_checked": 31177,
+  "faults": {
+    "partition-isolate-leader": 10
+  },
+  "fault_log": [
+    "t=1.01s partition-isolate-leader",
+    "t=6.24s partition-isolate-leader",
+    "t=9.96s partition-isolate-leader",
+    "t=13.68s partition-isolate-leader",
+    "t=17.40s partition-isolate-leader",
+    "t=21.12s partition-isolate-leader",
+    "t=24.85s partition-isolate-leader",
+    "t=30.08s partition-isolate-leader",
+    "t=33.80s partition-isolate-leader",
+    "t=37.52s partition-isolate-leader"
+  ],
+  "verdict": "linearizable",
+  "violation_detail": null,
+  "check_seconds": 1.5525376149999999,
+  "transfers_committed": 0,
+  "transfers_conflicted": 0,
+  "audits": 0,
+  "invariant_violations": [],
+  "final_total": null,
+  "replicas_converged": null
+}

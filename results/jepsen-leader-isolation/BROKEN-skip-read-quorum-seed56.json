@@ -1,0 +1,38 @@
+{
+  "workload": "register",
+  "seed": 56,
+  "nodes": 3,
+  "clients": 8,
+  "stale_follower_reads": false,
+  "unsafe_skip_read_quorum": true,
+  "duration_s": 40.303851457,
+  "ops_ok": 85204,
+  "ops_failed_definite": 2870,
+  "ops_unknown": 113,
+  "history_ops_checked": 85319,
+  "faults": {
+    "partition-isolate-leader": 11
+  },
+  "fault_log": [
+    "t=1.01s partition-isolate-leader",
+    "t=6.25s partition-isolate-leader",
+    "t=9.99s partition-isolate-leader",
+    "t=13.71s partition-isolate-leader",
+    "t=17.44s partition-isolate-leader",
+    "t=21.17s partition-isolate-leader",
+    "t=24.91s partition-isolate-leader",
+    "t=28.63s partition-isolate-leader",
+    "t=32.36s partition-isolate-leader",
+    "t=36.11s partition-isolate-leader",
+    "t=39.84s partition-isolate-leader"
+  ],
+  "verdict": "VIOLATION",
+  "violation_detail": "key 0: no linearization: after placing 3441 of 28537 operations (register = 2179) none of these pending operations can be next: [client 6 Read -> Read(2174) [1831178684..1831840919]; client 7 Read -> Read(2174) [1831300415..1831738120]; client 5 Read -> Read(2174) [1831537682..1832265058]]",
+  "check_seconds": 3.0808849719999998,
+  "transfers_committed": 0,
+  "transfers_conflicted": 0,
+  "audits": 0,
+  "invariant_violations": [],
+  "final_total": null,
+  "replicas_converged": null
+}
