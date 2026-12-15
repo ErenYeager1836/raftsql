@@ -2,6 +2,7 @@
 //! raftsql: a small distributed SQL database. See the README.
 
 pub mod error;
+pub mod lincheck;
 pub mod mvcc;
 pub mod raft;
 pub mod server;
