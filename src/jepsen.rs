@@ -340,13 +340,17 @@ fn classify_error(e: &Error) -> Outcome {
 }
 
 /// Execute one register op over `conn`. Returns the outcome.
-fn register_op(conn: &mut Conn, key: i64, input: &Input) -> Outcome {
+/// The bool is true when the connection hit an I/O error or timeout: its framing can no longer be
+/// trusted (a late reply would be read as the answer to the *next* request), so the caller must drop it.
+fn register_op(conn: &mut Conn, key: i64, input: &Input) -> (Outcome, bool) {
     let sql = match input {
         Input::Read => format!("SELECT v FROM kv WHERE k = {key}"),
         Input::Write(v) => format!("UPDATE kv SET v = {v} WHERE k = {key}"),
         Input::Cas { old, new } => format!("UPDATE kv SET v = {new} WHERE k = {key} AND v = {old}"),
     };
-    match conn.sql(&sql) {
+    let reply = conn.sql(&sql);
+    let io_error = reply.is_err();
+    let outcome = match reply {
         Err(_) => match input {
             Input::Read => Outcome::Failed, // reads have no effect either way
             _ => Outcome::Unknown,
@@ -369,7 +373,8 @@ fn register_op(conn: &mut Conn, key: i64, input: &Input) -> Outcome {
             _ => Outcome::Unknown,
         },
         Ok(_) => Outcome::Unknown,
-    }
+    };
+    (outcome, io_error)
 }
 
 fn connect_random(cluster: &Cluster, rng: &mut StdRng) -> Option<Conn> {
@@ -563,8 +568,11 @@ fn run_register(cluster: &Arc<Cluster>, rec: &Arc<Recorder>, stop: &Arc<AtomicBo
                     }
                 };
                 let call = rec.now();
-                let out = register_op(conn.as_mut().unwrap(), key, &input);
+                let (out, io_error) = register_op(conn.as_mut().unwrap(), key, &input);
                 let ret = rec.now();
+                if io_error {
+                    conn = None; // never reuse a connection after a timeout/EOF: replies could be misattributed
+                }
                 match out {
                     Outcome::Done(output) => {
                         match (&input, &output) {
@@ -692,7 +700,9 @@ fn run_bank(
                             Ok(Ok(rows)) => all = rows,
                             _ => ok = false,
                         }
-                        let _ = c.sql("COMMIT");
+                        if c.sql("COMMIT").is_err() {
+                            ok = false;
+                        }
                     }
                     if ok {
                         let total: i64 = all
@@ -743,7 +753,7 @@ fn run_bank(
                         _ => return Err(None),
                     };
                     if bal_a < amt {
-                        let _ = c.sql("ROLLBACK");
+                        ok(c.sql("ROLLBACK"))?;
                         return Ok(false);
                     }
                     ok(c.sql(&format!("UPDATE acct SET bal = bal - {amt} WHERE id = {a}")))?;
@@ -877,7 +887,7 @@ pub fn run(opts: Options) -> std::io::Result<Report> {
                             continue;
                         };
                         let call = rec.now();
-                        if let Outcome::Done(output) = register_op(&mut c, k, &Input::Read) {
+                        if let (Outcome::Done(output), _) = register_op(&mut c, k, &Input::Read) {
                             let ret = rec.now();
                             rec.ops.lock().unwrap().push(Op {
                                 client: 9999,

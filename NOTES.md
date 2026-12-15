@@ -15,8 +15,14 @@
 - src/proxy.rs, src/jepsen.rs (cluster, nemesis, register + bank workloads), bin raftsql-jepsen, tests/jepsen_smoke.rs (CI).
 - Broken variant (--stale-follower-reads) caught by pipeline (VIOLATION).
 
+## Status (latest)
+- Everything functional is pushed. A full campaign rerun (scripts/all_campaigns.sh, ~90 min) is in progress after a HARNESS bug fix:
+  a client-side read timeout left the TCP connection in use, so a late reply was attributed to the next request (false
+  linearizability violations in the roaming campaign: a read of key 0 returned a value written to key 1). Fixed in src/jepsen.rs
+  (drop the connection on any I/O error). Old result dirs were discarded.
+- README is assembled from pieces in the scratchpad (build.py reads results/ so every number comes from the JSON reports).
+
 ## Next
-1. Push, then long campaigns (register 3 and 5 nodes, bank; many seeds) -> record in docs/RESULTS.md-style numbers for README
-2. Differential campaign at scale (several seeds) with exact commands
-3. README (prior art, grammar, architecture, results, limits). No @@/TODO/TBD.
-4. Final grep for AI-attribution strings.
+1. When all_campaigns finishes: python3 scripts/results_summary.py; build README (part1 prior art, part2 architecture/grammar, part3 results, part4 limits).
+2. cargo fmt/clippy/test; grep for @@/TODO/TBD in README; grep for claude/anthropic/co-authored/generated with/ai-assist in commits+files.
+3. Push; check CI; final report.
